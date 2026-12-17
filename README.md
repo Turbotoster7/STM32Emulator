@@ -40,7 +40,7 @@ python -m examples.hello
 
 ## What does not work yet
 
-- `IT` blocks, `SVC`, `CPS` and the hint instructions other than `NOP`
+- `SVC` and `CPS`; `WFI` and `WFE` do not wait
 - other 32-bit Thumb-2 instructions, and the process stack pointer
 - interrupts, SysTick and timing; instructions are counted, not cycles
 - other peripherals; enabling or disabling a peripheral clock has no effect

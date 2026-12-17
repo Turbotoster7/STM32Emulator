@@ -120,6 +120,28 @@ class CpuTest(unittest.TestCase):
         with self.assertRaises(UndefinedInstruction):
             machine(0xF3EF, 0x80FF).run()
 
+    def test_if_then_else(self):
+        for value, expected in ((5, 1), (6, 2)):
+            with self.subTest(value=value):
+                cpu = machine(
+                    0x2000 | value,
+                    0x2805,  # cmp   r0, #5
+                    0xBF0C,  # ite   eq
+                    0x2101,  # moveq r1, #1
+                    0x2102,  # movne r1, #2
+                    0x2203,  # movs  r2, #3
+                    0xBE00,
+                ).run()
+                self.assertEqual((cpu.r[1], cpu.r[2]), (expected, 3))
+
+    def test_it_block_keeps_flags(self):
+        cpu = machine(0x2000, 0xBF04, 0x2101, 0x2202, 0xBE00).run()  # itt eq
+        self.assertEqual((cpu.r[1], cpu.r[2], cpu.z), (1, 2, True))
+
+    def test_it_block_skips_long_instruction(self):
+        cpu = machine(0x2001, 0xBF08, 0xF000, 0xF801, 0x2107, 0xBE00).run()  # bleq
+        self.assertEqual((cpu.r[1], cpu.r[14]), (7, 0))
+
 
 if __name__ == "__main__":
     unittest.main()
