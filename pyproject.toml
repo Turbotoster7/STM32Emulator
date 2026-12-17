@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stm32emu"
+version = "0.1.0"
+description = "Small STM32F103 (Cortex-M) emulator in plain Python"
+readme = "README.md"
+requires-python = ">=3.9"
+
+[project.scripts]
+stm32emu = "stm32emu.__main__:main"
+
+[tool.setuptools]
+packages = ["stm32emu"]
