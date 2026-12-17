@@ -1,13 +1,14 @@
 # STM32Emulator
 
 A small emulator of the STM32F103C8 ("Blue Pill") written in plain Python, with
-no dependencies. It loads a raw `.bin` image, boots it through the vector table
+no dependencies. It loads a raw `.bin` or Intel HEX image, boots it through the vector table
 and runs it until it halts.
 
 ## Usage
 
 ```
 python -m stm32emu firmware.bin
+python -m stm32emu firmware.hex
 python -m stm32emu firmware.bin --max-steps 5000
 ```
 
