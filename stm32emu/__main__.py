@@ -16,6 +16,19 @@ def print_registers(cpu):
     print(f"N={cpu.n:d} Z={cpu.z:d} C={cpu.c:d} V={cpu.v:d}")
 
 
+def memory_range(text):
+    """Parse ADDRESS:LENGTH, where both accept hex with 0x."""
+    address, _, length = text.partition(":")
+    return int(address, 0), int(length or "16", 0)
+
+
+def print_memory(bus, address, length):
+    for start in range(address, address + length, 16):
+        row = [bus.read(a, 1) for a in range(start, min(start + 16, address + length))]
+        text = "".join(chr(b) if 32 <= b < 127 else "." for b in row)
+        print(f"{start:08x}: {bytes(row).hex(' '):<47}  {text}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="stm32emu",
@@ -23,6 +36,8 @@ def main(argv=None):
     )
     parser.add_argument("firmware", type=Path, help=".bin linked at 0x08000000, or .hex")
     parser.add_argument("--max-steps", type=int, default=1_000_000)
+    parser.add_argument("--dump", type=memory_range, action="append", default=[],
+                        metavar="ADDRESS:LENGTH", help="print memory when done (repeatable)")
     args = parser.parse_args(argv)
 
     machine = Machine(load(args.firmware))
@@ -35,6 +50,8 @@ def main(argv=None):
         print(f"{type(error).__name__} after {cpu.steps} steps: {error}")
         status = 1
     print_registers(cpu)
+    for address, length in args.dump:
+        print_memory(machine.bus, address, length)
     return status
 
 
