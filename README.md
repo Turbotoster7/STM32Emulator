@@ -36,7 +36,7 @@ python -m examples.hello
   32-bit `BL`, `MRS`, `MSR`, `DMB`, `DSB` and `ISB`
 - exception entry and return, with `SVC`
 - the NVIC with priorities and preemption, PendSV, and a movable vector table
-- SysTick
+- SysTick, and the time base of TIM2, 3 and 4 with update interrupts
 - GPIO ports A, B and C, with a callback when an output pin changes
 - USART1, 2 and 3, polled
 - RCC ready flags and clock switch status, so clock setup loops finish

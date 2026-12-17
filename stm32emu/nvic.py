@@ -29,6 +29,11 @@ class SystemControl:
     def tick(self):
         self.systick.tick()
 
+    def request(self, irq):
+        """Pend an IRQ whose line is high, unless its handler is already running."""
+        if 16 + irq not in self.active:
+            self.pending.add(16 + irq)
+
     def can_interrupt(self):
         return bool(self.enabled or self.pending or self.systick.control & 3 == 3)
 
