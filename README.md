@@ -11,6 +11,7 @@ python -m stm32emu firmware.bin
 python -m stm32emu firmware.hex
 python -m stm32emu firmware.bin --max-steps 5000
 python -m stm32emu firmware.bin --dump 0x20000000:64
+python -m stm32emu firmware.bin --trace
 ```
 
 When the program stops (`bkpt`, a branch to itself, or the step limit), the

@@ -39,6 +39,12 @@ class CliTest(unittest.TestCase):
         self.assertIn("08000008: 00 be 48 49", output)
         self.assertTrue(output.endswith("..HI\n"))
 
+    def test_trace(self):
+        _, output = self.run_cli(firmware(0x2005, 0xBE00), "--trace")
+        self.assertEqual(
+            output.splitlines()[:2], ["08000008: 2005  r0=00000005", "0800000a: be00"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
