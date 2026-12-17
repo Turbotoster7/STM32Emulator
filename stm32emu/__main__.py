@@ -38,12 +38,14 @@ def main(argv=None):
     parser.add_argument("--dump", type=memory_range, action="append", default=[],
                         metavar="ADDRESS:LENGTH", help="print memory when done (repeatable)")
     parser.add_argument("--trace", action="store_true", help="print every instruction")
+    parser.add_argument("--input", default="", metavar="TEXT", help="text to send to USART1")
     args = parser.parse_args(argv)
 
     machine = Machine(load(args.firmware))
     cpu = machine.cpu
     for port in machine.usart.values():
         port.on_transmit = lambda byte: print(chr(byte), end="", flush=True)
+    machine.usart[1].feed(args.input.encode())
     status = 0
     try:
         machine.run(args.max_steps, (lambda: traced_step(cpu)) if args.trace else None)
