@@ -34,7 +34,11 @@ class CPU:
         address = self.r[PC]
         op = self.bus.read(address, 2)
         self.r[PC] = address + 2
-        self._execute(op, address)
+        try:
+            self._execute(op, address)
+        except Exception:
+            self.r[PC] = address  # leave PC at the failing instruction
+            raise
         self.steps += 1
         # Without interrupts, a branch to itself can never be left.
         if self.r[PC] == address:
