@@ -144,6 +144,17 @@ class CPU:
                 value = self.bus.read(r[SP])
                 r[reg] = value & ~1 if reg == PC else value
                 r[SP] = r[SP] + 4 & MASK
+        elif op >> 8 == 0xB2:  # SXTH/SXTB/UXTH/UXTB
+            bits = 8 if op & 0x40 else 16
+            value = r[rn] & (1 << bits) - 1
+            r[rd] = value if op & 0x80 else signed(value, bits) & MASK
+        elif op >> 8 == 0xBA and op >> 6 & 3 != 2:  # REV/REV16/REVSH
+            self._reverse(op >> 6 & 3, rd, rn)
+        elif op & 0xF500 == 0xB100:  # CBZ/CBNZ
+            if (r[rd] != 0) == load:
+                r[PC] = pc + ((op >> 9 & 1) << 6 | (op >> 3 & 31) << 1) & MASK
+        elif op >> 12 == 0b1100:  # LDM/STM
+            self._multiple(load, rx, [i for i in range(8) if op >> i & 1])
         elif op >> 8 == 0xBE:  # BKPT
             self.halted = True
         elif op == 0xBF00:  # NOP
@@ -179,6 +190,23 @@ class CPU:
         else:
             results = {0: a & b, 1: a ^ b, 12: a | b, 13: a * b, 14: a & ~b, 15: ~b}
             r[rd] = self._nz(results[kind] & MASK)
+
+    def _reverse(self, kind, rd, rm):
+        data = self.r[rm].to_bytes(4, "little")
+        if kind == 0:  # REV
+            self.r[rd] = int.from_bytes(data, "big")
+        elif kind == 1:  # REV16
+            self.r[rd] = int.from_bytes(data[2:], "big") << 16 | int.from_bytes(data[:2], "big")
+        else:  # REVSH
+            self.r[rd] = int.from_bytes(data[:2], "big", signed=True) & MASK
+
+    def _multiple(self, load, rn, regs):
+        address = self.r[rn]
+        end = address + 4 * len(regs) & MASK
+        for i, reg in enumerate(regs):
+            self._transfer(load, reg, address + 4 * i & MASK, 4)
+        if not (load and rn in regs):  # a loaded base register wins
+            self.r[rn] = end
 
     def _high_register(self, op, pc):
         r = self.r
