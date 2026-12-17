@@ -19,6 +19,7 @@ class CPU:
         self.r = [0] * 16
         self.n = self.z = self.c = self.v = False
         self.primask = False
+        self.it = 0  # ITSTATE: condition and remaining mask
         self.halted = False
         self.steps = 0
 
@@ -27,6 +28,7 @@ class CPU:
         self.r = [0] * 16
         self.n = self.z = self.c = self.v = False
         self.primask = False
+        self.it = 0
         self.r[SP] = self.bus.read(0) & ~3
         self.r[PC] = self.bus.read(4) & ~1
         self.halted = False
@@ -37,7 +39,10 @@ class CPU:
         op = self.bus.read(address, 2)
         self.r[PC] = address + 2
         try:
-            self._execute(op, address)
+            if self.it:
+                self._execute_in_it_block(op, address)
+            else:
+                self._execute(op, address)
         except Exception:
             self.r[PC] = address  # leave PC at the failing instruction
             raise
@@ -45,6 +50,21 @@ class CPU:
         # Without interrupts, a branch to itself can never be left.
         if self.r[PC] == address:
             self.halted = True
+
+    def _execute_in_it_block(self, op, address):
+        condition = self.it >> 4
+        self.it = self.it & 0xE0 | (self.it & 0xF) << 1 if self.it & 7 else 0
+        if not self._condition(condition):
+            if op >> 11 > 0b11100:  # skip the second half as well
+                self.r[PC] += 2
+            return
+        flags = self.n, self.z, self.c, self.v
+        self._execute(op, address)
+        # Everything that sets flags is below 0x4400, except CMP with high
+        # registers. In an IT block only CMP, CMN and TST still set them.
+        compare = op >> 11 == 0b00101 or op >> 6 in (0x108, 0x10A, 0x10B)
+        if op < 0x4400 and not compare:
+            self.n, self.z, self.c, self.v = flags
 
     # --- helpers -----------------------------------------------------------
 
@@ -163,8 +183,11 @@ class CPU:
             self._multiple(load, rx, [i for i in range(8) if op >> i & 1])
         elif op >> 8 == 0xBE:  # BKPT
             self.halted = True
-        elif op == 0xBF00:  # NOP
-            pass
+        elif op >> 8 == 0xBF:
+            if op & 15:  # IT
+                self.it = op & 0xFF
+            elif op > 0xBF40:  # NOP, YIELD, WFE, WFI and SEV do nothing
+                raise UndefinedInstruction(f"{op:#06x} at {address:#010x}")
         elif op >> 12 == 0b1101 and op >> 8 & 15 < 14:  # B<cond>
             if self._condition(op >> 8 & 15):
                 r[PC] = pc + signed(imm8, 8) * 2 & MASK
