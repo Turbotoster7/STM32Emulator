@@ -4,6 +4,7 @@ from .bus import Bus, Memory
 from .cpu import CPU
 from .gpio import GPIO
 from .rcc import RCC
+from .timer import Timer
 from .usart import USART
 
 FLASH_BASE, FLASH_SIZE = 0x08000000, 64 * 1024
@@ -12,6 +13,7 @@ RCC_BASE = 0x40021000
 SYSTEM_CONTROL_BASE = 0xE000E000
 FLASH_REGISTERS_BASE = 0x40022000
 GPIO_BASES = {"A": 0x40010800, "B": 0x40010C00, "C": 0x40011000}
+TIMERS = {2: (0x40000000, 28), 3: (0x40000400, 29), 4: (0x40000800, 30)}  # base, IRQ
 USART_BASES = {1: 0x40013800, 2: 0x40004400, 3: 0x40004800}
 
 
@@ -36,6 +38,11 @@ class Machine:
             self.bus.attach(base, 0x400, self.usart[number])
         self.cpu = CPU(self.bus)
         self.bus.attach(SYSTEM_CONTROL_BASE, 0x1000, self.cpu.nvic)
+        self.timer = {}
+        for number, (base, irq) in TIMERS.items():
+            self.timer[number] = Timer(lambda irq=irq: self.cpu.nvic.request(irq))
+            self.bus.attach(base, 0x400, self.timer[number])
+            self.cpu.tickers.append(self.timer[number].tick)
         self.cpu.reset()
 
     def run(self, max_steps=1_000_000, step=None):
