@@ -1,8 +1,11 @@
 """Cortex-M core: most 16-bit Thumb instructions, plus BL, MRS, MSR and the barriers."""
 
+from .bus import BusFault
+
 MASK = 0xFFFFFFFF
 SP, LR, PC = 13, 14, 15
 LSL, LSR, ASR, ROR = range(4)
+SVCALL = 11
 
 
 class UndefinedInstruction(Exception):
@@ -20,6 +23,7 @@ class CPU:
         self.n = self.z = self.c = self.v = False
         self.primask = False
         self.it = 0  # ITSTATE: condition and remaining mask
+        self.active = []  # numbers of the running exceptions, innermost last
         self.halted = False
         self.steps = 0
 
@@ -29,6 +33,7 @@ class CPU:
         self.n = self.z = self.c = self.v = False
         self.primask = False
         self.it = 0
+        self.active.clear()
         self.r[SP] = self.bus.read(0) & ~3
         self.r[PC] = self.bus.read(4) & ~1
         self.halted = False
@@ -65,6 +70,49 @@ class CPU:
         compare = op >> 11 == 0b00101 or op >> 6 in (0x108, 0x10A, 0x10B)
         if op < 0x4400 and not compare:
             self.n, self.z, self.c, self.v = flags
+
+    # --- exceptions --------------------------------------------------------
+
+    def enter_exception(self, number):
+        r = self.r
+        vector = self.bus.read(4 * number)
+        if not vector & 1:
+            raise BusFault(f"no handler for exception {number}")
+        padding = r[SP] >> 2 & 1  # frames are aligned to 8 bytes
+        psr = (self._flags() | (self.it & 3) << 25 | 1 << 24
+               | (self.it >> 2) << 10 | padding << 9 | self._current_exception())
+        r[SP] = r[SP] - 32 - 4 * padding & MASK
+        for i, value in enumerate((*r[:4], r[12], r[LR], r[PC], psr)):
+            self.bus.write(r[SP] + 4 * i, value)
+        r[LR] = 0xFFFFFFF1 if self.active else 0xFFFFFFF9
+        r[PC] = vector & ~1
+        self.it = 0
+        self.active.append(number)
+
+    def _leave_exception(self):
+        r = self.r
+        frame = [self.bus.read(r[SP] + 4 * i) for i in range(8)]
+        r[:4] = frame[:4]
+        r[12], r[LR], r[PC], psr = frame[4:]
+        r[SP] = r[SP] + 32 + 4 * (psr >> 9 & 1) & MASK
+        self._set_flags(psr)
+        self.it = (psr >> 10 & 0x3F) << 2 | psr >> 25 & 3
+        self.active.pop()
+
+    def _branch_exchange(self, value):
+        if self.active and value >> 4 == 0xFFFFFFF:
+            self._leave_exception()
+        else:
+            self.r[PC] = value & ~1
+
+    def _current_exception(self):
+        return self.active[-1] if self.active else 0
+
+    def _flags(self):
+        return self.n << 31 | self.z << 30 | self.c << 29 | self.v << 28
+
+    def _set_flags(self, value):
+        self.n, self.z, self.c, self.v = (bool(value >> bit & 1) for bit in (31, 30, 29, 28))
 
     # --- helpers -----------------------------------------------------------
 
@@ -168,8 +216,11 @@ class CPU:
             regs = [i for i in range(8) if op >> i & 1] + [PC] * (op >> 8 & 1)
             for reg in regs:
                 value = self.bus.read(r[SP])
-                r[reg] = value & ~1 if reg == PC else value
                 r[SP] = r[SP] + 4 & MASK
+                if reg == PC:
+                    self._branch_exchange(value)
+                else:
+                    r[reg] = value
         elif op >> 8 == 0xB2:  # SXTH/SXTB/UXTH/UXTB
             bits = 8 if op & 0x40 else 16
             value = r[rn] & (1 << bits) - 1
@@ -191,6 +242,8 @@ class CPU:
         elif op >> 12 == 0b1101 and op >> 8 & 15 < 14:  # B<cond>
             if self._condition(op >> 8 & 15):
                 r[PC] = pc + signed(imm8, 8) * 2 & MASK
+        elif op >> 8 == 0xDF:  # SVC
+            self.enter_exception(SVCALL)
         elif op >> 11 == 0b11100:  # B
             r[PC] = pc + signed(op & 0x7FF, 11) * 2 & MASK
         elif op >> 11 == 0b11110:
@@ -244,7 +297,7 @@ class CPU:
         if kind == 3:  # BX/BLX
             if op & 0x80:
                 r[LR] = pc - 2 | 1
-            r[PC] = value & ~1
+            self._branch_exchange(value)
         elif kind == 1:
             self._sub(r[rd], value)
         else:
@@ -267,8 +320,9 @@ class CPU:
             raise UndefinedInstruction(f"{op:#06x} {low:#06x} at {address:#010x}")
 
     def _read_special(self, number):
-        if number < 4:  # APSR and its combinations
-            return self.n << 31 | self.z << 30 | self.c << 29 | self.v << 28
+        if number < 8:  # combinations of APSR, IPSR and EPSR (reads as zero)
+            flags = 0 if number & 4 else self._flags()
+            return flags | (self._current_exception() if number & 1 else 0)
         if number == 8:  # MSP
             return self.r[SP]
         if number == 16:
@@ -277,7 +331,7 @@ class CPU:
 
     def _write_special(self, number, value):
         if number < 4:
-            self.n, self.z, self.c, self.v = (bool(value >> bit & 1) for bit in (31, 30, 29, 28))
+            self._set_flags(value)
         elif number == 8:
             self.r[SP] = value & ~3
         elif number == 16:

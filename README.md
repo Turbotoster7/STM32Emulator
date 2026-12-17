@@ -34,13 +34,14 @@ python -m examples.hello
 - 64 KiB flash at `0x08000000` (also visible at `0x00000000`), 20 KiB SRAM at `0x20000000`
 - the 16-bit Thumb instructions, with the exceptions below, and the
   32-bit `BL`, `MRS`, `MSR`, `DMB`, `DSB` and `ISB`
+- exception entry and return, with `SVC`
 - GPIO ports A, B and C, with a callback when an output pin changes
 - USART1, 2 and 3, polled
 - RCC ready flags and clock switch status, so clock setup loops finish
 
 ## What does not work yet
 
-- `SVC` and `CPS`; `WFI` and `WFE` do not wait
+- `CPS`; `WFI` and `WFE` do not wait
 - other 32-bit Thumb-2 instructions, and the process stack pointer
 - interrupts, SysTick and timing; instructions are counted, not cycles
 - other peripherals; enabling or disabling a peripheral clock has no effect
