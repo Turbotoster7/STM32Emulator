@@ -12,7 +12,8 @@ python -m stm32emu firmware.bin --max-steps 5000
 ```
 
 When the program stops (`bkpt`, a branch to itself, or the step limit), the
-registers and flags are printed.
+registers and flags are printed. If the firmware faults, the reason is printed
+too, `pc` is left at the failing instruction and the exit code is 1.
 
 To see a pin change, run the blink example, which toggles the LED on PC13:
 

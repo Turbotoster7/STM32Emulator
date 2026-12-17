@@ -1,0 +1,39 @@
+import contextlib
+import io
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+from stm32emu.__main__ import main
+
+
+def firmware(*code):
+    return struct.pack(f"<II{len(code)}H", 0x20005000, 0x08000009, *code)
+
+
+class CliTest(unittest.TestCase):
+    def run_cli(self, data, *options, name="firmware.bin"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / name
+            path.write_bytes(data)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                status = main([str(path), *options])
+        return status, output.getvalue()
+
+    def test_normal_run(self):
+        status, output = self.run_cli(firmware(0x2005, 0xBE00))
+        self.assertEqual(status, 0)
+        self.assertIn("halted after 2 steps", output)
+        self.assertIn("r0=00000005", output)
+
+    def test_fault_reports_failing_instruction(self):
+        status, output = self.run_cli(firmware(0x2005, 0xDE00))
+        self.assertEqual(status, 1)
+        self.assertIn("UndefinedInstruction after 1 steps", output)
+        self.assertIn("pc=0800000a", output)
+
+
+if __name__ == "__main__":
+    unittest.main()
