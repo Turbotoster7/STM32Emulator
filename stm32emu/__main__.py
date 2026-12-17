@@ -42,6 +42,8 @@ def main(argv=None):
 
     machine = Machine(load(args.firmware))
     cpu = machine.cpu
+    for port in machine.usart.values():
+        port.on_transmit = lambda byte: print(chr(byte), end="", flush=True)
     status = 0
     try:
         machine.run(args.max_steps, (lambda: traced_step(cpu)) if args.trace else None)
