@@ -101,6 +101,25 @@ class CpuTest(unittest.TestCase):
         with self.assertRaises(UndefinedInstruction):
             machine(0xDE00).run()
 
+    def test_special_registers(self):
+        cpu = machine(
+            0x2000,          # movs r0, #0          ; Z = 1
+            0xF3EF, 0x8100,  # mrs  r1, apsr
+            0x2201,          # movs r2, #1
+            0xF382, 0x8810,  # msr  primask, r2
+            0xF3EF, 0x8310,  # mrs  r3, primask
+            0xF3EF, 0x8408,  # mrs  r4, msp
+            0xF381, 0x8800,  # msr  apsr_nzcvq, r1
+            0xF3BF, 0x8F5F,  # dmb
+            0xBE00,
+        ).run()
+        self.assertEqual(cpu.r[1:5], [1 << 30, 1, 1, 0x20005000])
+        self.assertTrue(cpu.z)
+
+    def test_unknown_special_register(self):
+        with self.assertRaises(UndefinedInstruction):
+            machine(0xF3EF, 0x80FF).run()
+
 
 if __name__ == "__main__":
     unittest.main()

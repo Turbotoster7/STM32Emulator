@@ -1,4 +1,4 @@
-"""Cortex-M core: most 16-bit Thumb instructions, plus the 32-bit BL."""
+"""Cortex-M core: most 16-bit Thumb instructions, plus BL, MRS, MSR and the barriers."""
 
 MASK = 0xFFFFFFFF
 SP, LR, PC = 13, 14, 15
@@ -18,6 +18,7 @@ class CPU:
         self.bus = bus
         self.r = [0] * 16
         self.n = self.z = self.c = self.v = False
+        self.primask = False
         self.halted = False
         self.steps = 0
 
@@ -25,6 +26,7 @@ class CPU:
         """Load SP and PC from the vector table, like the hardware does."""
         self.r = [0] * 16
         self.n = self.z = self.c = self.v = False
+        self.primask = False
         self.r[SP] = self.bus.read(0) & ~3
         self.r[PC] = self.bus.read(4) & ~1
         self.halted = False
@@ -169,7 +171,7 @@ class CPU:
         elif op >> 11 == 0b11100:  # B
             r[PC] = pc + signed(op & 0x7FF, 11) * 2 & MASK
         elif op >> 11 == 0b11110:
-            self._branch_link(op, address)
+            self._long(op, address)
         else:
             raise UndefinedInstruction(f"{op:#06x} at {address:#010x}")
 
@@ -227,10 +229,40 @@ class CPU:
                 value = (pc if rd == PC else r[rd]) + value & MASK
             r[rd] = value & ~1 if rd == PC else value
 
-    def _branch_link(self, op, address):
+    def _long(self, op, address):
         low = self.bus.read(address + 2, 2)
-        if low & 0xD000 != 0xD000:
+        self.r[PC] = address + 4
+        if low & 0xD000 == 0xD000:
+            self._branch_link(op, low, address)
+        elif op == 0xF3BF and low >> 4 in (0x8F4, 0x8F5, 0x8F6):  # DSB/DMB/ISB
+            pass
+        elif op == 0xF3EF and low >> 12 == 8:  # MRS
+            self.r[low >> 8 & 15] = self._read_special(low & 0xFF)
+        elif op >> 4 == 0xF38 and low >> 8 == 0x88:  # MSR
+            self._write_special(low & 0xFF, self.r[op & 15])
+        else:
             raise UndefinedInstruction(f"{op:#06x} {low:#06x} at {address:#010x}")
+
+    def _read_special(self, number):
+        if number < 4:  # APSR and its combinations
+            return self.n << 31 | self.z << 30 | self.c << 29 | self.v << 28
+        if number == 8:  # MSP
+            return self.r[SP]
+        if number == 16:
+            return int(self.primask)
+        raise UndefinedInstruction(f"MRS from special register {number}")
+
+    def _write_special(self, number, value):
+        if number < 4:
+            self.n, self.z, self.c, self.v = (bool(value >> bit & 1) for bit in (31, 30, 29, 28))
+        elif number == 8:
+            self.r[SP] = value & ~3
+        elif number == 16:
+            self.primask = bool(value & 1)
+        else:
+            raise UndefinedInstruction(f"MSR to special register {number}")
+
+    def _branch_link(self, op, low, address):
         s = op >> 10 & 1
         i1 = 1 ^ (low >> 13 & 1) ^ s
         i2 = 1 ^ (low >> 11 & 1) ^ s
