@@ -5,7 +5,10 @@ from .machine import Machine
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="stm32emu", description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="stm32emu",
+        description="Run a raw STM32F103 firmware image and print the final registers.",
+    )
     parser.add_argument("firmware", type=Path, help="raw .bin image linked at 0x08000000")
     parser.add_argument("--max-steps", type=int, default=1_000_000)
     args = parser.parse_args()
