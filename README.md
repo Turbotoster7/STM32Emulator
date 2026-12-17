@@ -36,6 +36,7 @@ python -m examples.hello
   32-bit `BL`, `MRS`, `MSR`, `DMB`, `DSB` and `ISB`
 - exception entry and return, with `SVC`
 - the NVIC with priorities and preemption, PendSV, and a movable vector table
+- SysTick
 - GPIO ports A, B and C, with a callback when an output pin changes
 - USART1, 2 and 3, polled
 - RCC ready flags and clock switch status, so clock setup loops finish
@@ -44,7 +45,7 @@ python -m examples.hello
 
 - `WFI` and `WFE` do not wait, and FAULTMASK and BASEPRI are missing
 - other 32-bit Thumb-2 instructions, and the process stack pointer
-- SysTick and timing; instructions are counted, not cycles
+- real timing: every instruction counts as one clock cycle
 - other peripherals; enabling or disabling a peripheral clock has no effect
 
 ## Tests

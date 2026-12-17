@@ -4,6 +4,7 @@ Priority grouping is not implemented: all four priority bits are for preemption.
 """
 
 from .bus import BusFault
+from .systick import CALIB, CTRL, SysTick
 
 PENDSV, SYSTICK = 14, 15
 IRQ_COUNT = 43
@@ -23,9 +24,13 @@ class SystemControl:
         self.pending = set()  # exception numbers, so IRQ 0 is 16
         self.priority = [0] * (16 + IRQ_COUNT)
         self.storage = {}  # registers without behaviour
+        self.systick = SysTick(lambda: self.pending.add(SYSTICK))
+
+    def tick(self):
+        self.systick.tick()
 
     def can_interrupt(self):
-        return bool(self.enabled or self.pending)
+        return bool(self.enabled or self.pending or self.systick.control & 3 == 3)
 
     def next_exception(self):
         """Return the pending exception that may preempt the current code, if any."""
@@ -59,6 +64,8 @@ class SystemControl:
             return self.enabled >> shift & MASK
         if bank in (ISPR, ICPR):
             return sum(1 << (n - 16) for n in self.pending if n >= 16) >> shift & MASK
+        if CTRL <= offset <= CALIB:
+            return self.systick.read(offset)
         if offset == CPUID:
             return 0x411FC231  # Cortex-M3 r1p1
         if offset == ICSR:
@@ -86,6 +93,8 @@ class SystemControl:
             self.pending |= numbers
         elif bank == ICPR:
             self.pending -= numbers
+        elif CTRL <= offset <= CALIB:
+            self.systick.write(offset, value)
         elif offset == ICSR:
             for number, set_bit in ((PENDSV, 28), (SYSTICK, 26)):
                 if value >> set_bit & 1:

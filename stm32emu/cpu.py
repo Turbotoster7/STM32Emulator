@@ -26,6 +26,7 @@ class CPU:
         self.it = 0  # ITSTATE: condition and remaining mask
         self.active = []  # numbers of the running exceptions, innermost last
         self.nvic = SystemControl(self.active)
+        self.tickers = [self.nvic.tick]  # called after every instruction
         self.halted = False
         self.steps = 0
 
@@ -59,6 +60,8 @@ class CPU:
             self.r[PC] = address  # leave PC at the failing instruction
             raise
         self.steps += 1
+        for tick in self.tickers:
+            tick()
         # Only an interrupt can get the CPU out of a branch to itself.
         if self.r[PC] == address and (self.primask or not self.nvic.can_interrupt()):
             self.halted = True
