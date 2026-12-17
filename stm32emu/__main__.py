@@ -6,8 +6,7 @@ from .bus import BusFault
 from .cpu import UndefinedInstruction
 from .loader import load
 from .machine import Machine
-
-REGISTER_NAMES = [f"r{i}" for i in range(13)] + ["sp", "lr", "pc"]
+from .trace import REGISTER_NAMES, traced_step
 
 
 def print_registers(cpu):
@@ -38,13 +37,14 @@ def main(argv=None):
     parser.add_argument("--max-steps", type=int, default=1_000_000)
     parser.add_argument("--dump", type=memory_range, action="append", default=[],
                         metavar="ADDRESS:LENGTH", help="print memory when done (repeatable)")
+    parser.add_argument("--trace", action="store_true", help="print every instruction")
     args = parser.parse_args(argv)
 
     machine = Machine(load(args.firmware))
     cpu = machine.cpu
     status = 0
     try:
-        machine.run(args.max_steps)
+        machine.run(args.max_steps, (lambda: traced_step(cpu)) if args.trace else None)
         print(f"{'halted' if cpu.halted else 'step limit reached'} after {cpu.steps} steps")
     except (BusFault, UndefinedInstruction) as error:
         print(f"{type(error).__name__} after {cpu.steps} steps: {error}")

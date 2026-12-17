@@ -29,7 +29,8 @@ class Machine:
         self.cpu = CPU(self.bus)
         self.cpu.reset()
 
-    def run(self, max_steps=1_000_000):
+    def run(self, max_steps=1_000_000, step=None):
+        step = step or self.cpu.step
         while not self.cpu.halted and self.cpu.steps < max_steps:
-            self.cpu.step()
+            step()
         return self.cpu
