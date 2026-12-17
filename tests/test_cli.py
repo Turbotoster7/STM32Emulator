@@ -34,6 +34,11 @@ class CliTest(unittest.TestCase):
         self.assertIn("UndefinedInstruction after 1 steps", output)
         self.assertIn("pc=0800000a", output)
 
+    def test_memory_dump(self):
+        _, output = self.run_cli(firmware(0xBE00, 0x4948), "--dump", "0x08000008:4")
+        self.assertIn("08000008: 00 be 48 49", output)
+        self.assertTrue(output.endswith("..HI\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
