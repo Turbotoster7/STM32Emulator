@@ -20,10 +20,12 @@ When the program stops (`bkpt`, a branch to itself, or the step limit), the
 registers and flags are printed. If the firmware faults, the reason is printed
 too, `pc` is left at the failing instruction and the exit code is 1.
 
-To see a pin change, run the blink example, which toggles the LED on PC13:
+Whatever the firmware sends over a USART is printed. Two small examples toggle the
+LED on PC13 and write a line to USART1:
 
 ```
 python -m examples.blink
+python -m examples.hello
 ```
 
 ## What works
@@ -31,6 +33,7 @@ python -m examples.blink
 - 64 KiB flash at `0x08000000` (also visible at `0x00000000`), 20 KiB SRAM at `0x20000000`
 - the 16-bit Thumb instructions, with the exceptions below, and the 32-bit `BL`
 - GPIO ports A, B and C, with a callback when an output pin changes
+- USART1, 2 and 3 as transmitters
 - RCC ready flags and clock switch status, so clock setup loops finish
 
 ## What does not work yet

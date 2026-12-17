@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from examples.hello import FIRMWARE as HELLO
 from stm32emu.__main__ import main
 
 
@@ -44,6 +45,10 @@ class CliTest(unittest.TestCase):
         self.assertEqual(
             output.splitlines()[:2], ["08000008: 2005  r0=00000005", "0800000a: be00"]
         )
+
+    def test_serial_output_is_printed(self):
+        _, output = self.run_cli(HELLO)
+        self.assertTrue(output.startswith("Hello from USART1\nhalted"))
 
 
 if __name__ == "__main__":
