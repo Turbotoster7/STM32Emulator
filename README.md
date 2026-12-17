@@ -14,17 +14,25 @@ python -m stm32emu firmware.bin --max-steps 5000
 When the program stops (`bkpt`, a branch to itself, or the step limit), the
 registers and flags are printed.
 
+To see a pin change, run the blink example, which toggles the LED on PC13:
+
+```
+python -m examples.blink
+```
+
 ## What works
 
 - 64 KiB flash at `0x08000000` (also visible at `0x00000000`), 20 KiB SRAM at `0x20000000`
 - the 16-bit Thumb instructions, with the exceptions below, and the 32-bit `BL`
+- GPIO ports A, B and C, with a callback when an output pin changes
 
 ## What does not work yet
 
 - `IT` blocks, `SVC`, `CPS` and the hint instructions other than `NOP`
 - 32-bit Thumb-2 instructions other than `BL`
 - interrupts, SysTick and timing; instructions are counted, not cycles
-- peripherals, so firmware that uses the HAL will stop with a bus fault
+- other peripherals; RCC is plain storage, so firmware that waits for a clock
+  to become ready (the HAL does) will not get past it
 
 ## Tests
 

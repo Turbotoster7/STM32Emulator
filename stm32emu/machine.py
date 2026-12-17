@@ -2,9 +2,12 @@
 
 from .bus import Bus, Memory
 from .cpu import CPU
+from .gpio import GPIO
 
 FLASH_BASE, FLASH_SIZE = 0x08000000, 64 * 1024
 SRAM_BASE, SRAM_SIZE = 0x20000000, 20 * 1024
+RCC_BASE = 0x40021000
+GPIO_BASES = {"A": 0x40010800, "B": 0x40010C00, "C": 0x40011000}
 
 
 class Machine:
@@ -18,6 +21,11 @@ class Machine:
         self.bus.attach(0x00000000, FLASH_SIZE, self.flash)  # boot alias
         self.bus.attach(FLASH_BASE, FLASH_SIZE, self.flash)
         self.bus.attach(SRAM_BASE, SRAM_SIZE, self.sram)
+        # RCC only stores what is written: clock enables have no effect yet.
+        self.bus.attach(RCC_BASE, 0x400, Memory(0x400))
+        self.gpio = {name: GPIO(name) for name in GPIO_BASES}
+        for name, base in GPIO_BASES.items():
+            self.bus.attach(base, 0x400, self.gpio[name])
         self.cpu = CPU(self.bus)
         self.cpu.reset()
 
