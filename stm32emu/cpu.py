@@ -1,0 +1,208 @@
+"""Cortex-M core: most 16-bit Thumb instructions, plus the 32-bit BL."""
+
+MASK = 0xFFFFFFFF
+SP, LR, PC = 13, 14, 15
+LSL, LSR, ASR, ROR = range(4)
+
+
+class UndefinedInstruction(Exception):
+    pass
+
+
+def signed(value, bits):
+    return value - (1 << bits) if value >> (bits - 1) else value
+
+
+class CPU:
+    def __init__(self, bus):
+        self.bus = bus
+        self.r = [0] * 16
+        self.n = self.z = self.c = self.v = False
+        self.halted = False
+        self.steps = 0
+
+    def reset(self):
+        """Load SP and PC from the vector table, like the hardware does."""
+        self.r = [0] * 16
+        self.n = self.z = self.c = self.v = False
+        self.r[SP] = self.bus.read(0) & ~3
+        self.r[PC] = self.bus.read(4) & ~1
+        self.halted = False
+        self.steps = 0
+
+    def step(self):
+        address = self.r[PC]
+        op = self.bus.read(address, 2)
+        self.r[PC] = address + 2
+        self._execute(op, address)
+        self.steps += 1
+        # Without interrupts, a branch to itself can never be left.
+        if self.r[PC] == address:
+            self.halted = True
+
+    # --- helpers -----------------------------------------------------------
+
+    def _nz(self, result):
+        self.n = bool(result >> 31)
+        self.z = result == 0
+        return result
+
+    def _add(self, a, b, carry=0):
+        total = a + b + carry
+        result = total & MASK
+        self.c = total > MASK
+        self.v = bool((~(a ^ b) & (a ^ result)) >> 31 & 1)
+        return self._nz(result)
+
+    def _sub(self, a, b, carry=1):
+        return self._add(a, ~b & MASK, carry)
+
+    def _shift(self, kind, value, amount):
+        if amount:
+            if kind == LSL:
+                wide = value << amount
+                self.c, value = bool(wide >> 32 & 1), wide & MASK
+            elif kind == ROR:
+                amount %= 32
+                value = (value >> amount | value << (32 - amount)) & MASK
+                self.c = bool(value >> 31)
+            else:
+                source = signed(value, 32) if kind == ASR else value
+                self.c = bool(source >> (amount - 1) & 1)
+                value = source >> amount & MASK
+        return self._nz(value)
+
+    def _condition(self, cond):
+        n, z, c, v = self.n, self.z, self.c, self.v
+        base = (z, c, n, v, c and not z, n == v, n == v and not z)[cond >> 1]
+        return base != bool(cond & 1)
+
+    def _transfer(self, load, reg, address, size):
+        if load:
+            self.r[reg] = self.bus.read(address, size)
+        else:
+            self.bus.write(address, self.r[reg], size)
+
+    # --- decoder -----------------------------------------------------------
+
+    def _execute(self, op, address):
+        r = self.r
+        pc = address + 4  # reading PC gives the instruction address + 4
+        rd, rn, imm5, imm8 = op & 7, op >> 3 & 7, op >> 6 & 31, op & 0xFF
+        rx = op >> 8 & 7
+        load = bool(op & 0x800)
+
+        if op >> 11 == 0b00011:  # ADDS/SUBS with register or imm3
+            operand = imm5 & 7 if op & 0x400 else r[imm5 & 7]
+            r[rd] = (self._sub if op & 0x200 else self._add)(r[rn], operand)
+        elif op >> 13 == 0b000:  # LSLS/LSRS/ASRS by immediate
+            kind = op >> 11
+            amount = imm5 if imm5 or kind == LSL else 32
+            r[rd] = self._shift(kind, r[rn], amount)
+        elif op >> 13 == 0b001:  # MOVS/CMP/ADDS/SUBS imm8
+            kind = op >> 11 & 3
+            if kind == 0:
+                r[rx] = self._nz(imm8)
+            elif kind == 1:
+                self._sub(r[rx], imm8)
+            elif kind == 2:
+                r[rx] = self._add(r[rx], imm8)
+            else:
+                r[rx] = self._sub(r[rx], imm8)
+        elif op >> 10 == 0b010000:
+            self._alu(op >> 6 & 15, rd, rn)
+        elif op >> 10 == 0b010001:
+            self._high_register(op, pc)
+        elif op >> 11 == 0b01001:  # LDR literal
+            r[rx] = self.bus.read((pc & ~3) + imm8 * 4)
+        elif op >> 12 == 0b0101:  # load/store with register offset
+            kind = op >> 9 & 7
+            size = (4, 2, 1, 1, 4, 2, 1, 2)[kind]
+            self._transfer(kind >= 3, rd, r[rn] + r[imm5 & 7] & MASK, size)
+            if kind in (3, 7):  # LDRSB/LDRSH
+                r[rd] = signed(r[rd], size * 8) & MASK
+        elif op >> 13 == 0b011:  # LDR/STR/LDRB/STRB imm5
+            size = 1 if op & 0x1000 else 4
+            self._transfer(load, rd, r[rn] + imm5 * size & MASK, size)
+        elif op >> 12 == 0b1000:  # LDRH/STRH imm5
+            self._transfer(load, rd, r[rn] + imm5 * 2 & MASK, 2)
+        elif op >> 12 == 0b1001:  # LDR/STR relative to SP
+            self._transfer(load, rx, r[SP] + imm8 * 4 & MASK, 4)
+        elif op >> 12 == 0b1010:  # ADR / ADD Rd, SP, #imm
+            r[rx] = (r[SP] if load else pc & ~3) + imm8 * 4 & MASK
+        elif op >> 8 == 0xB0:  # ADD/SUB SP, #imm
+            offset = (op & 0x7F) * 4
+            r[SP] = r[SP] + (-offset if op & 0x80 else offset) & MASK
+        elif op & 0xFE00 == 0xB400:  # PUSH
+            regs = [i for i in range(8) if op >> i & 1] + [LR] * (op >> 8 & 1)
+            r[SP] = r[SP] - 4 * len(regs) & MASK
+            for i, reg in enumerate(regs):
+                self.bus.write(r[SP] + 4 * i, r[reg])
+        elif op & 0xFE00 == 0xBC00:  # POP
+            regs = [i for i in range(8) if op >> i & 1] + [PC] * (op >> 8 & 1)
+            for reg in regs:
+                value = self.bus.read(r[SP])
+                r[reg] = value & ~1 if reg == PC else value
+                r[SP] = r[SP] + 4 & MASK
+        elif op >> 8 == 0xBE:  # BKPT
+            self.halted = True
+        elif op == 0xBF00:  # NOP
+            pass
+        elif op >> 12 == 0b1101 and op >> 8 & 15 < 14:  # B<cond>
+            if self._condition(op >> 8 & 15):
+                r[PC] = pc + signed(imm8, 8) * 2 & MASK
+        elif op >> 11 == 0b11100:  # B
+            r[PC] = pc + signed(op & 0x7FF, 11) * 2 & MASK
+        elif op >> 11 == 0b11110:
+            self._branch_link(op, address)
+        else:
+            raise UndefinedInstruction(f"{op:#06x} at {address:#010x}")
+
+    def _alu(self, kind, rd, rm):
+        r = self.r
+        a, b = r[rd], r[rm]
+        if kind in (2, 3, 4, 7):
+            shift = {2: LSL, 3: LSR, 4: ASR, 7: ROR}[kind]
+            r[rd] = self._shift(shift, a, b & 0xFF)
+        elif kind == 5:
+            r[rd] = self._add(a, b, self.c)
+        elif kind == 6:
+            r[rd] = self._sub(a, b, self.c)
+        elif kind == 8:  # TST
+            self._nz(a & b)
+        elif kind == 9:  # RSBS Rd, Rm, #0
+            r[rd] = self._sub(0, b)
+        elif kind == 10:  # CMP
+            self._sub(a, b)
+        elif kind == 11:  # CMN
+            self._add(a, b)
+        else:
+            results = {0: a & b, 1: a ^ b, 12: a | b, 13: a * b, 14: a & ~b, 15: ~b}
+            r[rd] = self._nz(results[kind] & MASK)
+
+    def _high_register(self, op, pc):
+        r = self.r
+        kind, rm, rd = op >> 8 & 3, op >> 3 & 15, op & 7 | op >> 4 & 8
+        value = pc if rm == PC else r[rm]
+        if kind == 3:  # BX/BLX
+            if op & 0x80:
+                r[LR] = pc - 2 | 1
+            r[PC] = value & ~1
+        elif kind == 1:
+            self._sub(r[rd], value)
+        else:
+            if kind == 0:
+                value = (pc if rd == PC else r[rd]) + value & MASK
+            r[rd] = value & ~1 if rd == PC else value
+
+    def _branch_link(self, op, address):
+        low = self.bus.read(address + 2, 2)
+        if low & 0xD000 != 0xD000:
+            raise UndefinedInstruction(f"{op:#06x} {low:#06x} at {address:#010x}")
+        s = op >> 10 & 1
+        i1 = 1 ^ (low >> 13 & 1) ^ s
+        i2 = 1 ^ (low >> 11 & 1) ^ s
+        offset = (s << 24 | i1 << 23 | i2 << 22
+                  | (op & 0x3FF) << 12 | (low & 0x7FF) << 1)
+        self.r[LR] = address + 4 | 1
+        self.r[PC] = address + 4 + signed(offset, 25) & MASK
