@@ -17,11 +17,11 @@ registers and flags are printed.
 ## What works
 
 - 64 KiB flash at `0x08000000` (also visible at `0x00000000`), 20 KiB SRAM at `0x20000000`
-- most 16-bit Thumb instructions, and the 32-bit `BL`
+- the 16-bit Thumb instructions, with the exceptions below, and the 32-bit `BL`
 
 ## What does not work yet
 
-- some 16-bit instructions: `LDM`/`STM`, `SXTB`/`UXTB` and friends, `REV`, `CBZ`, `IT`
+- `IT` blocks, `SVC`, `CPS` and the hint instructions other than `NOP`
 - 32-bit Thumb-2 instructions other than `BL`
 - interrupts, SysTick and timing; instructions are counted, not cycles
 - peripherals, so firmware that uses the HAL will stop with a bus fault

@@ -57,6 +57,42 @@ class CpuTest(unittest.TestCase):
         ).run()
         self.assertEqual(cpu.r[3], 0xFFFFFFFF)
 
+    def test_store_and_load_multiple(self):
+        cpu = machine(
+            0x2020, 0x0600,  # r0 = 0x20000000
+            0x2107, 0x2209,  # r1 = 7, r2 = 9
+            0xC006,          # stmia r0!, {r1, r2}
+            0x3808,          # subs r0, #8
+            0xC818,          # ldmia r0!, {r3, r4}
+            0xBE00,
+        ).run()
+        self.assertEqual((cpu.r[0], cpu.r[3], cpu.r[4]), (0x20000008, 7, 9))
+
+    def test_load_multiple_into_base(self):
+        # ldmia r0, {r0, r1} with r0 = 0 reads the vector table
+        cpu = machine(0x2000, 0xC803, 0xBE00).run()
+        self.assertEqual((cpu.r[0], cpu.r[1]), (0x20005000, 0x08000009))
+
+    def test_extend(self):
+        # r0 = ~0x7f = 0xffffff80
+        cpu = machine(0x207F, 0x43C0, 0xB2C1, 0xB242, 0xB283, 0xB204, 0xBE00).run()
+        self.assertEqual(cpu.r[1:5], [0x80, 0xFFFFFF80, 0xFF80, 0xFFFFFF80])
+
+    def test_byte_reversal(self):
+        # r0 = 0x08000009, read from the reset vector
+        cpu = machine(0x2104, 0x6808, 0xBA02, 0xBA43, 0xBAC4, 0xBE00).run()
+        self.assertEqual(cpu.r[2:5], [0x09000008, 0x00080900, 0x00000900])
+
+    def test_compare_and_branch(self):
+        cpu = machine(
+            0x2000,  # movs r0, #0
+            0xB900,  # cbnz r0, +0 (not taken)
+            0xB108,  # cbz  r0, skips the next two
+            0x2101, 0x2102,
+            0x2203, 0xBE00,
+        ).run()
+        self.assertEqual((cpu.r[1], cpu.r[2]), (0, 3))
+
     def test_flash_is_read_only(self):
         with self.assertRaises(BusFault):
             machine(0x2100, 0x6008).run()  # str r0, [r1] with r1 = 0
