@@ -1,6 +1,7 @@
 """Cortex-M core: most 16-bit Thumb instructions, plus BL, MRS, MSR and the barriers."""
 
 from .bus import BusFault
+from .nvic import SystemControl
 
 MASK = 0xFFFFFFFF
 SP, LR, PC = 13, 14, 15
@@ -24,6 +25,7 @@ class CPU:
         self.primask = False
         self.it = 0  # ITSTATE: condition and remaining mask
         self.active = []  # numbers of the running exceptions, innermost last
+        self.nvic = SystemControl(self.active)
         self.halted = False
         self.steps = 0
 
@@ -34,12 +36,17 @@ class CPU:
         self.primask = False
         self.it = 0
         self.active.clear()
+        self.nvic.reset()
         self.r[SP] = self.bus.read(0) & ~3
         self.r[PC] = self.bus.read(4) & ~1
         self.halted = False
         self.steps = 0
 
     def step(self):
+        if self.nvic.pending and not self.primask:
+            number = self.nvic.next_exception()
+            if number:
+                self.enter_exception(number)
         address = self.r[PC]
         op = self.bus.read(address, 2)
         self.r[PC] = address + 2
@@ -52,8 +59,8 @@ class CPU:
             self.r[PC] = address  # leave PC at the failing instruction
             raise
         self.steps += 1
-        # Without interrupts, a branch to itself can never be left.
-        if self.r[PC] == address:
+        # Only an interrupt can get the CPU out of a branch to itself.
+        if self.r[PC] == address and (self.primask or not self.nvic.can_interrupt()):
             self.halted = True
 
     def _execute_in_it_block(self, op, address):
@@ -75,7 +82,7 @@ class CPU:
 
     def enter_exception(self, number):
         r = self.r
-        vector = self.bus.read(4 * number)
+        vector = self.bus.read(self.nvic.vtor + 4 * number)
         if not vector & 1:
             raise BusFault(f"no handler for exception {number}")
         padding = r[SP] >> 2 & 1  # frames are aligned to 8 bytes
@@ -88,6 +95,7 @@ class CPU:
         r[PC] = vector & ~1
         self.it = 0
         self.active.append(number)
+        self.nvic.pending.discard(number)
 
     def _leave_exception(self):
         r = self.r
@@ -232,6 +240,8 @@ class CPU:
                 r[PC] = pc + ((op >> 9 & 1) << 6 | (op >> 3 & 31) << 1) & MASK
         elif op >> 12 == 0b1100:  # LDM/STM
             self._multiple(load, rx, [i for i in range(8) if op >> i & 1])
+        elif op & 0xFFEF == 0xB662:  # CPSIE/CPSID i
+            self.primask = bool(op & 0x10)
         elif op >> 8 == 0xBE:  # BKPT
             self.halted = True
         elif op >> 8 == 0xBF:
