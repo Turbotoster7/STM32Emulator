@@ -12,6 +12,7 @@ python -m stm32emu firmware.hex
 python -m stm32emu firmware.bin --max-steps 5000
 python -m stm32emu firmware.bin --dump 0x20000000:64
 python -m stm32emu firmware.bin --trace
+python -m stm32emu firmware.bin --input "text for USART1"
 ```
 
 After `pip install .` the same command is available as `stm32emu`.
@@ -33,7 +34,7 @@ python -m examples.hello
 - 64 KiB flash at `0x08000000` (also visible at `0x00000000`), 20 KiB SRAM at `0x20000000`
 - the 16-bit Thumb instructions, with the exceptions below, and the 32-bit `BL`
 - GPIO ports A, B and C, with a callback when an output pin changes
-- USART1, 2 and 3 as transmitters
+- USART1, 2 and 3, polled
 - RCC ready flags and clock switch status, so clock setup loops finish
 
 ## What does not work yet

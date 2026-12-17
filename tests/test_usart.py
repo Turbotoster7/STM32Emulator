@@ -2,7 +2,7 @@ import unittest
 
 from examples.hello import FIRMWARE
 from stm32emu import Machine
-from stm32emu.usart import CR1, DR, TE, UE, USART
+from stm32emu.usart import CR1, DR, RE, RXNE, SR, TE, UE, USART
 
 
 class UsartTest(unittest.TestCase):
@@ -20,6 +20,16 @@ class UsartTest(unittest.TestCase):
         port.write(CR1, UE | TE, 4)
         port.write(DR, 66, 4)
         self.assertEqual(sent, b"B")
+
+    def test_receive(self):
+        port = USART()
+        port.feed(b"ok")
+        self.assertFalse(port.read(SR, 4) & RXNE)  # receiver still off
+        port.write(CR1, UE | RE, 4)
+        received = bytearray()
+        while port.read(SR, 4) & RXNE:
+            received.append(port.read(DR, 4))
+        self.assertEqual(received, b"ok")
 
 
 if __name__ == "__main__":
