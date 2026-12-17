@@ -9,6 +9,7 @@ from .usart import USART
 FLASH_BASE, FLASH_SIZE = 0x08000000, 64 * 1024
 SRAM_BASE, SRAM_SIZE = 0x20000000, 20 * 1024
 RCC_BASE = 0x40021000
+SYSTEM_CONTROL_BASE = 0xE000E000
 FLASH_REGISTERS_BASE = 0x40022000
 GPIO_BASES = {"A": 0x40010800, "B": 0x40010C00, "C": 0x40011000}
 USART_BASES = {1: 0x40013800, 2: 0x40004400, 3: 0x40004800}
@@ -34,6 +35,7 @@ class Machine:
         for number, base in USART_BASES.items():
             self.bus.attach(base, 0x400, self.usart[number])
         self.cpu = CPU(self.bus)
+        self.bus.attach(SYSTEM_CONTROL_BASE, 0x1000, self.cpu.nvic)
         self.cpu.reset()
 
     def run(self, max_steps=1_000_000, step=None):

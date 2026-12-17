@@ -35,15 +35,16 @@ python -m examples.hello
 - the 16-bit Thumb instructions, with the exceptions below, and the
   32-bit `BL`, `MRS`, `MSR`, `DMB`, `DSB` and `ISB`
 - exception entry and return, with `SVC`
+- the NVIC with priorities and preemption, PendSV, and a movable vector table
 - GPIO ports A, B and C, with a callback when an output pin changes
 - USART1, 2 and 3, polled
 - RCC ready flags and clock switch status, so clock setup loops finish
 
 ## What does not work yet
 
-- `CPS`; `WFI` and `WFE` do not wait
+- `WFI` and `WFE` do not wait, and FAULTMASK and BASEPRI are missing
 - other 32-bit Thumb-2 instructions, and the process stack pointer
-- interrupts, SysTick and timing; instructions are counted, not cycles
+- SysTick and timing; instructions are counted, not cycles
 - other peripherals; enabling or disabling a peripheral clock has no effect
 
 ## Tests
