@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .bus import BusFault
 from .cpu import UndefinedInstruction
+from .loader import load
 from .machine import Machine
 
 REGISTER_NAMES = [f"r{i}" for i in range(13)] + ["sp", "lr", "pc"]
@@ -18,13 +19,13 @@ def print_registers(cpu):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="stm32emu",
-        description="Run a raw STM32F103 firmware image and print the final registers.",
+        description="Run an STM32F103 firmware image and print the final registers.",
     )
-    parser.add_argument("firmware", type=Path, help="raw .bin image linked at 0x08000000")
+    parser.add_argument("firmware", type=Path, help=".bin linked at 0x08000000, or .hex")
     parser.add_argument("--max-steps", type=int, default=1_000_000)
     args = parser.parse_args(argv)
 
-    machine = Machine(args.firmware.read_bytes())
+    machine = Machine(load(args.firmware))
     cpu = machine.cpu
     status = 0
     try:
